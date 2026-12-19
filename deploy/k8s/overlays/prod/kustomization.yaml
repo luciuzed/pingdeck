@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  # Add the sealed pingdeck-api and pingdeck-postgres secrets here.
+
+images:
+  - name: pingdeck-api
+    newName: ghcr.io/luciuzed/pingdeck-api
+    newTag: sha-replace-me
+  - name: pingdeck-web
+    newName: ghcr.io/luciuzed/pingdeck-web
+    newTag: sha-replace-me
+
+patches:
+  - target:
+      kind: Ingress
+      name: pingdeck
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: pingdeck.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: pingdeck.example.com

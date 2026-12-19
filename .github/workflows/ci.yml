@@ -76,7 +76,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: pipx run --spec yamllint==1.38.0 yamllint -d relaxed .github
+      - run: pipx run --spec yamllint==1.38.0 yamllint -d relaxed .github deploy
       - name: Check for application changes
         id: changes
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -88,8 +88,27 @@ jobs:
               - 'backend/**'
               - 'frontend/**'
 
+  manifests:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        target: [base, overlays/prod]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/setup-kubectl@v5
+        with:
+          version: v1.37.4
+      - name: Validate Kubernetes resources
+        shell: bash
+        run: |
+          kubectl kustomize deploy/k8s/${{ matrix.target }} |
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 \
+              -kubernetes-version 1.37.4 -strict -summary
+
   images:
-    needs: [backend, frontend, workflows]
+    needs: [backend, frontend, workflows, manifests]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
