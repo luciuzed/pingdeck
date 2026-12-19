@@ -1,0 +1,71 @@
+---
+- name: Create the deploy account
+  ansible.builtin.user:
+    name: deploy
+    shell: /bin/bash
+    groups: sudo
+    append: true
+    create_home: true
+
+- name: Install the operator's public key
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ deploy_public_key }}"
+
+- name: Give deploy passwordless sudo for provisioning
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-pingdeck-deploy
+    content: "deploy ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Permit SSH, HTTP and HTTPS
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["22", "80", "443"]
+
+- name: Allow pods to reach node services on the internal interfaces
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ item }}"
+  loop: [cni0, flannel.1]
+
+- name: Block public access to the Kubernetes API
+  community.general.ufw:
+    rule: deny
+    port: "6443"
+    proto: tcp
+
+- name: Deny other incoming connections
+  community.general.ufw:
+    direction: incoming
+    policy: deny
+    state: enabled
+
+- name: Enable the SSH jail
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/pingdeck.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      backend = systemd
+  notify: Restart fail2ban
+
+- name: Run daily security upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Enable security services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [fail2ban, unattended-upgrades]

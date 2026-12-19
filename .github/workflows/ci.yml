@@ -76,7 +76,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: pipx run --spec yamllint==1.38.0 yamllint -d relaxed .github deploy
+      - run: >-
+          pipx run --spec yamllint==1.38.0
+          yamllint -d relaxed .github deploy infra/ansible
       - name: Check for application changes
         id: changes
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -88,11 +90,27 @@ jobs:
               - 'backend/**'
               - 'frontend/**'
 
+  ansible:
+    runs-on: ubuntu-24.04
+    container: python:3.14.11-slim-trixie
+    defaults:
+      run:
+        working-directory: infra/ansible
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: pip install ansible==15.1.0 ansible-lint==26.11.1
+      - run: >-
+          ansible-playbook -i inventory/hosts.example.ini
+          site.yml --syntax-check
+      - run: ansible-lint --offline
+
   manifests:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        target: [base, overlays/prod]
+        target: [k8s/base, k8s/overlays/prod, argocd/apps]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,12 +121,23 @@ jobs:
       - name: Validate Kubernetes resources
         shell: bash
         run: |
-          kubectl kustomize deploy/k8s/${{ matrix.target }} |
+          schemas=https://raw.githubusercontent.com/datreeio/CRDs-catalog/main
+          validate() {
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 \
-              -kubernetes-version 1.37.4 -strict -summary
+              -kubernetes-version 1.37.4 -strict -summary \
+              -schema-location default -schema-location \
+              "$schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+          }
+          kubectl kustomize deploy/${{ matrix.target }} | validate
+          if [[ "${{ matrix.target }}" == argocd/apps ]]; then
+            for file in deploy/argocd/{root,apps/pingdeck}.yaml \
+                        deploy/cluster/{issuers,traefik}/*.yaml; do
+              validate < "$file"
+            done
+          fi
 
   images:
-    needs: [backend, frontend, workflows, manifests]
+    needs: [backend, frontend, workflows, ansible, manifests]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||

@@ -54,7 +54,6 @@ async function request<T>(path: string, token?: string, method = 'GET', body?: o
 
 export const api = {
   status: () => request<Status>('/status'),
-  version: () => request<{ commit: string }>('/version'),
   latency: (id: number, range: Range) => request<Point[]>(`/monitors/${id}/latency?range=${range}`),
   verify: (token: string) => request<void>('/admin/session', token),
   add: (token: string, monitor: NewMonitor) => request<Monitor>('/monitors', token, 'POST', monitor),

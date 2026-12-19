@@ -1,0 +1,52 @@
+---
+- name: Prepare the server and install the deploy key
+  hosts: pingdeck
+  remote_user: "{{ bootstrap_user | default('deploy') }}"
+  become: true
+  pre_tasks:
+    - name: Check the host and public key before making changes
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['architecture'] == 'x86_64'
+          - deploy_public_key is match('^ssh-ed25519 ')
+          - ansible_host != '203.0.113.10'
+          - (ansible_port | default(22) | int) == 22
+        fail_msg: Check the Ubuntu host, inventory and SSH public key.
+  roles:
+    - common
+    - hardening
+
+- name: Verify deploy access before locking down SSH
+  hosts: pingdeck
+  remote_user: deploy
+  become: true
+  vars:
+    ansible_ssh_extra_args: >-
+      -o BatchMode=yes -o PreferredAuthentications=publickey
+  pre_tasks:
+    - name: Check the remote login without sudo
+      ansible.builtin.command: id -un
+      become: false
+      changed_when: false
+      register: login_user
+
+    - name: Require a working deploy login
+      ansible.builtin.assert:
+        that: login_user.stdout == 'deploy'
+
+    - name: Confirm passwordless sudo works
+      ansible.builtin.command: sudo -n true
+      become: false
+      changed_when: false
+
+    - name: Secure the SSH service
+      ansible.builtin.import_role:
+        name: hardening
+        tasks_from: ssh
+
+    - name: Apply SSH changes before installing the cluster
+      ansible.builtin.meta: flush_handlers
+  roles:
+    - k3s
+    - argocd

@@ -1,0 +1,61 @@
+---
+- name: Update Ubuntu packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: safe
+
+- name: Install server tools
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - fail2ban
+      - htop
+      - python3-systemd
+      - sudo
+      - ufw
+      - unattended-upgrades
+
+- name: Use UTC for system logs
+  community.general.timezone:
+    name: Etc/UTC
+
+- name: Allocate 2 GiB of swap
+  ansible.builtin.command:
+    cmd: dd if=/dev/zero of=/pingdeck.swap bs=1M count=2048
+    creates: /pingdeck.swap
+
+- name: Restrict access to swap
+  ansible.builtin.file:
+    path: /pingdeck.swap
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Format the swap file
+  community.general.filesystem:
+    fstype: swap
+    dev: /pingdeck.swap
+
+- name: Enable swap at boot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: /pingdeck.swap none swap sw 0 0
+
+- name: Read active swap devices
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: common_swap
+  changed_when: false
+
+- name: Activate swap
+  ansible.builtin.command: swapon /pingdeck.swap
+  when: "'/pingdeck.swap' not in common_swap.stdout_lines"
+  changed_when: true
+
+- name: Prefer keeping active pages in memory
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "10"
+    sysctl_set: true
+    sysctl_file: /etc/sysctl.d/90-pingdeck.conf

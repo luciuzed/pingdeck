@@ -1,0 +1,73 @@
+---
+- name: Download Helm for Linux amd64
+  ansible.builtin.get_url:
+    url: https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz
+    dest: /var/cache/helm-{{ helm_version }}.tar.gz
+    checksum: "sha256:{{ helm_sha256 }}"
+    mode: "0644"
+
+- name: Install the Helm binary
+  ansible.builtin.unarchive:
+    src: /var/cache/helm-{{ helm_version }}.tar.gz
+    remote_src: true
+    dest: /usr/local/bin
+    include: [linux-amd64/helm]
+    extra_opts: [--strip-components=1]
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the bootstrap directory
+  ansible.builtin.file:
+    path: /etc/pingdeck
+    state: directory
+    mode: "0755"
+
+- name: Copy the Argo CD values and root application
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../deploy/argocd/{{ item }}"
+    dest: "/etc/pingdeck/{{ item }}"
+    mode: "0644"
+  loop: [values.yaml, root.yaml]
+
+- name: Bootstrap Argo CD
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  block:
+    - name: Look up the installed Argo CD release
+      ansible.builtin.command: >-
+        /usr/local/bin/helm list -n argocd --filter ^argocd$ -o json
+      register: argocd_list
+      changed_when: false
+
+    - name: Read the active Helm values
+      ansible.builtin.command: >-
+        /usr/local/bin/helm get values argocd -n argocd -o json
+      when: argocd_list.stdout | from_json | length > 0
+      register: argocd_values
+      changed_when: false
+
+    - name: Install or update Argo CD
+      ansible.builtin.command: >-
+        /usr/local/bin/helm upgrade --install argocd argo-cd
+        --repo https://argoproj.github.io/argo-helm
+        --version {{ argocd_chart_version }}
+        --namespace argocd --create-namespace
+        --values /etc/pingdeck/values.yaml --wait --timeout 10m
+      vars:
+        release: "{{ (argocd_list.stdout | from_json | first) | default({}) }}"
+        desired: >-
+          {{ lookup('ansible.builtin.file',
+                    playbook_dir + '/../../deploy/argocd/values.yaml')
+             | from_yaml }}
+      when: >-
+        release.status | default('') != 'deployed' or
+        release.chart != 'argo-cd-' + argocd_chart_version or
+        argocd_values.stdout | from_json != desired
+      changed_when: true
+
+    - name: Register the root application
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl apply -f /etc/pingdeck/root.yaml
+      register: argocd_root
+      changed_when: "'unchanged' not in argocd_root.stdout"

@@ -39,8 +39,6 @@ code, .stat strong, .count { font-family: var(--mono); }
 .topbar .wrap { height: 72px; }
 .brand { font-size: 26px; font-weight: 730; letter-spacing: -.04em; gap: 5px; line-height: 1; }
 .brand .brand-mark { transform: translateY(1px); }
-.build { display: flex; align-items: center; gap: 5px; }
-.build .brand-mark { width: 17px; height: 17px; background: currentColor; }
 .brand-mark { display: block; width: 34px; height: 34px; mask: url(/pingdeck.svg) center/contain no-repeat; background: var(--accent); }
 .button, .icon-button {
   display: inline-flex;
@@ -219,7 +217,6 @@ h3 { font-size: 15px; letter-spacing: -.02em; }
 footer { margin-top: 6px; padding: 22px 0 38px; color: var(--quiet); font-size: 13px; }
 footer a:hover { color: var(--text); }
 footer .github { opacity: .65; }
-footer code { padding: 2px 6px; margin-left: 5px; background: var(--raised); font-size: 11px; border-radius: 4px; }
 
 .notice { --status: var(--partial); }
 .notice h1 { font-size: 20px; }

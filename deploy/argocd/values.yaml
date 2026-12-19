@@ -1,0 +1,61 @@
+global:
+  domain: argocd.example.com
+
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+
+configs:
+  params:
+    server.insecure: "true"
+    controller.status.processors: "3"
+    controller.operation.processors: "2"
+    reposerver.parallelism.limit: "2"
+  cm:
+    # The root application waits for the controllers before syncing issuers.
+    resource.customizations.health.argoproj.io_Application: |
+      local status = obj.status or {}
+      local health = status.health or {}
+      if health.status == "Degraded" then
+        return {status = "Degraded", message = health.message or ""}
+      end
+      if status.sync and status.sync.status == "Synced" then
+        return {status = health.status or "Progressing",
+                message = health.message or ""}
+      end
+      return {status = "Progressing", message = "Waiting for sync"}
+
+controller:
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 400m, memory: 256Mi}
+
+server:
+  resources:
+    requests: {cpu: 20m, memory: 48Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    tls: true
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+
+repoServer:
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 400m, memory: 256Mi}
+
+redis:
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {cpu: 100m, memory: 64Mi}
+
+redisSecretInit:
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {cpu: 100m, memory: 96Mi}

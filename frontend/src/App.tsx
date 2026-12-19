@@ -9,18 +9,6 @@ import ManageDialog from './components/ManageDialog'
 
 const repo = import.meta.env.VITE_REPO_URL || 'https://github.com/luciuzed/pingdeck'
 
-function Footer() {
-  const { data } = useQuery({ queryKey: ['version'], queryFn: api.version, refetchInterval: false })
-  return (
-    <footer className="flex items-center justify-between">
-      <span className="build"><span className="brand-mark" />Pingdeck {data && <code>{data.commit.slice(0, 7)}</code>}</span>
-      <a href={repo} className="inline-flex items-center gap-2">
-        <img alt="" src={github} className="github" width="16" /> GitHub
-      </a>
-    </footer>
-  )
-}
-
 export default function App() {
   const [managing, setManaging] = useState(false)
   const status = useQuery({ queryKey: ['status'], queryFn: api.status })
@@ -96,7 +84,11 @@ export default function App() {
             </section>
           </>}
         </main>
-        <Footer />
+        <footer className="flex justify-end">
+          <a href={repo} className="inline-flex items-center gap-2">
+            <img alt="" src={github} className="github" width="16" /> GitHub
+          </a>
+        </footer>
       </div>
       {managing && data && <ManageDialog monitors={data.monitors} onClose={() => setManaging(false)} />}
     </>

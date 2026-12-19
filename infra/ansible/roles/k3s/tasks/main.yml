@@ -1,0 +1,76 @@
+---
+- name: Create the K3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+- name: Configure the single-node server
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0600"
+    content: |
+      disable:
+        - metrics-server
+      write-kubeconfig-mode: "0640"
+      write-kubeconfig-group: deploy
+      kubelet-arg:
+        - fail-swap-on=false
+        - system-reserved=cpu=100m,memory=160Mi
+        - kube-reserved=cpu=100m,memory=256Mi
+  register: k3s_config
+
+- name: Fetch the K3s installer
+  ansible.builtin.get_url:
+    url: >-
+      https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version }}/install.sh
+    dest: /usr/local/sbin/install-k3s
+    checksum: "sha256:{{ k3s_installer_sha256 }}"
+    mode: "0755"
+
+- name: Install K3s
+  ansible.builtin.command:
+    cmd: /usr/local/sbin/install-k3s
+    creates: /etc/systemd/system/k3s.service
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: server
+  register: k3s_install
+
+- name: Start K3s and load any configuration changes
+  ansible.builtin.systemd_service:
+    name: k3s
+    enabled: true
+    state: >-
+      {{ 'restarted' if k3s_config.changed and not k3s_install.changed
+         else 'started' }}
+
+- name: Wait for the Kubernetes API
+  ansible.builtin.command: /usr/local/bin/kubectl get --raw=/readyz
+  register: k3s_ready
+  until: k3s_ready.rc == 0
+  retries: 60
+  delay: 5
+  changed_when: false
+
+- name: Wait for the node to become ready
+  ansible.builtin.command: >-
+    /usr/local/bin/kubectl wait node --all --for=condition=Ready --timeout=5m
+  changed_when: false
+
+- name: Create the deploy user's Kubernetes directory
+  ansible.builtin.file:
+    path: /home/deploy/.kube
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0700"
+
+- name: Link the kubeconfig so certificate renewals stay visible
+  ansible.builtin.file:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: /home/deploy/.kube/config
+    state: link
+    owner: deploy
+    group: deploy
+    follow: false
