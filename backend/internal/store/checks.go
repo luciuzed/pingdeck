@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -120,4 +121,48 @@ func (s *Store) Status(ctx context.Context) ([]Status, error) {
 		day.Uptime = uptime(passed, total)
 	}
 	return monitors, rows.Err()
+}
+
+type Point struct {
+	Time    time.Time `json:"time"`
+	Latency float64   `json:"latency_ms"`
+}
+
+func (s *Store) Latency(ctx context.Context, id int64, span string) ([]Point, error) {
+	bucket, window := "5 minutes", "24 hours"
+	if span == "7d" {
+		bucket, window = "35 minutes", "168 hours"
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT date_bin($2::text::interval, c.checked_at, timestamptz 'epoch'),
+		       avg(c.latency_ms)
+		FROM monitors m
+		LEFT JOIN checks c ON c.monitor_id = m.id AND c.checked_at >= now() - $3::text::interval
+		WHERE m.id = $1
+		GROUP BY 1
+		ORDER BY 1`, id, bucket, window)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var points []Point
+	for rows.Next() {
+		var at *time.Time
+		var ms *float64
+		if err := rows.Scan(&at, &ms); err != nil {
+			return nil, err
+		}
+		// The left join returns one empty row for a monitor without checks.
+		if at == nil {
+			return []Point{}, nil
+		}
+		points = append(points, Point{*at, *ms})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if points == nil {
+		return nil, sql.ErrNoRows
+	}
+	return points, nil
 }

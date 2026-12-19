@@ -138,6 +138,27 @@ func (s server) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+func (s server) latency(w http.ResponseWriter, r *http.Request) {
+	id, ok := monitorID(w, r)
+	if !ok {
+		return
+	}
+	span := r.URL.Query().Get("range")
+	if span == "" {
+		span = "24h"
+	}
+	if span != "24h" && span != "7d" {
+		fail(w, 400, "range must be 24h or 7d")
+		return
+	}
+	points, err := s.db.Latency(r.Context(), id, span)
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	write(w, 200, points)
+}
+
 func overallStatus(monitors []store.Status) string {
 	var hasUp, hasDown bool
 	for _, monitor := range monitors {

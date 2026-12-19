@@ -34,6 +34,7 @@ func New(db *store.Store, token, commit, buildTime string) http.Handler {
 		write(w, 200, map[string]string{"commit": commit, "build_time": buildTime})
 	})
 	get("/api/status", s.status)
+	get("/api/monitors/{id}/latency", s.latency)
 	get("/api/admin/session", admin(token, session))
 
 	mux.HandleFunc("POST /api/monitors", admin(token, s.create))
