@@ -49,6 +49,16 @@ func request(h http.Handler, method, path, body, auth string) *httptest.Response
 	return w
 }
 
+func TestAdminSession(t *testing.T) {
+	h := New(nil, "secret", "abc", "now")
+	for auth, want := range map[string]int{"": 401, "Bearer wrong": 401, "Bearer secret": 204} {
+		w := request(h, "GET", "/api/admin/session", "", auth)
+		if w.Code != want {
+			t.Errorf("session check returned %d, want %d", w.Code, want)
+		}
+	}
+}
+
 func TestAdmin(t *testing.T) {
 	h := admin("secret", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	for _, tc := range []struct {

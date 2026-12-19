@@ -35,13 +35,18 @@ func New(db *store.Store, token, commit, buildTime string) http.Handler {
 		write(w, 200, map[string]string{"commit": commit, "build_time": buildTime})
 	})
 	mux.HandleFunc("GET /api/status", s.status)
+	mux.HandleFunc("GET /api/admin/session", admin(token, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("GET /api/monitors/{id}/latency", s.latency)
 	mux.HandleFunc("POST /api/monitors", admin(token, s.create))
 	mux.HandleFunc("PATCH /api/monitors/{id}", admin(token, s.update))
 	mux.HandleFunc("DELETE /api/monitors/{id}", admin(token, s.delete))
 	for path, methods := range map[string]string{
-		"/metrics": "GET, HEAD",
-		"/healthz": "GET, HEAD", "/readyz": "GET, HEAD",
+		"/metrics":           "GET, HEAD",
+		"/api/admin/session": "GET, HEAD",
+		"/healthz":           "GET, HEAD", "/readyz": "GET, HEAD",
 		"/api/version": "GET, HEAD", "/api/status": "GET, HEAD",
 		"/api/monitors": "POST", "/api/monitors/{id}": "PATCH, DELETE",
 		"/api/monitors/{id}/latency": "GET, HEAD",

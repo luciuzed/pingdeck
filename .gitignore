@@ -19,3 +19,5 @@ kubeconfig.*
 sealed-secrets-key*.yaml
 sealed-secrets-backup*.yaml
 plan/
+.agents/
+skills-lock.json
