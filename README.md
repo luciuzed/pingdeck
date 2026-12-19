@@ -17,9 +17,9 @@ Pingdeck checks each website against the HTTP status code you expect. The public
 
 The Go API runs the checks and stores results in PostgreSQL. If several API instances share a database, a PostgreSQL advisory lock lets one instance run the scheduler at a time.
 
-## Run from source on Windows
+## Getting started on Windows
 
-Install Go 1.27.5 or later, Node.js with npm, GNU Make and Docker Desktop with Linux containers. Start Docker Desktop, then open PowerShell in the project root.
+Start Docker Desktop with Linux containers, then open PowerShell in the project root. Docker Compose can run the entire app. For local code changes, you can also run the API and frontend from source.
 
 On the first run, create a private `.env` with two random credentials. Keep this file for future runs. PostgreSQL uses the password when it first creates the database.
 
@@ -34,7 +34,21 @@ if (Test-Path .env) {
 }
 ```
 
-Install frontend dependencies and start the app.
+### Run with Docker Compose
+
+```powershell
+docker compose up --build
+```
+
+Open [http://localhost:8080](http://localhost:8080). If port 8080 is busy, set `WEB_PORT=18080` in `.env` and open [http://localhost:18080](http://localhost:18080). For **Manage**, use the value of `ADMIN_TOKEN` in `.env`.
+
+Compose waits for PostgreSQL and the API to pass their health checks before starting nginx. Only nginx publishes a port. It serves the dashboard and forwards requests under `/api/` to the API.
+
+Press Ctrl+C and run `docker compose down` to remove the containers. The `pgdata` volume keeps your history between runs. The source setup uses a separate database.
+
+### Run from source
+
+Install Go 1.27.5 or later, Node.js with npm and GNU Make. Install frontend dependencies and start the app.
 
 ```powershell
 npm.cmd --prefix frontend ci
@@ -47,19 +61,29 @@ Press Ctrl+C to stop the API and Vite, then run `make down` to stop PostgreSQL. 
 
 ### Configuration
 
-Make reads `.env` from the project root. Use unquoted values. Restart the app after changes.
+Compose and Make read `.env` from the project root. Use unquoted values and URL-safe credentials. Restart the app after changes.
 
 | Variable | Purpose |
 | --- | --- |
-| `PORT` | Go API port and Vite proxy destination |
+| `WEB_PORT` | Local dashboard port for Compose, defaults to 8080 |
+| `PORT` | Go API port and Vite proxy destination when running from source |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Credentials and database name for the first PostgreSQL startup |
-| `DATABASE_URL` | API connection string built from those values and local port 55439 |
+| `DATABASE_URL` | Source connection string on port 55439. Compose builds its own using the PostgreSQL settings and `db:5432` |
 | `ADMIN_TOKEN` | Private token for managing monitors |
 | `SEED_DEMO` | Set to `false` before first startup to skip the sample monitors and their outbound requests |
 | `RETENTION_DAYS` | How long to keep check results, initially 30 days |
 | `LOG_LEVEL` | API log level, initially `info` |
 
-### Development
+### Build individual images
+
+```powershell
+docker build -t pingdeck-api ./backend
+docker build -t pingdeck-web ./frontend
+```
+
+The API accepts a `GIT_SHA` build argument for `/api/version`. The web image accepts `VITE_REPO_URL` for the dashboard's source link.
+
+### Development from source
 
 For separate terminals, run `make db` once, then `make api` and `make web` in their own windows. The API applies database migrations at startup. Use this workflow or `make up` once per session.
 

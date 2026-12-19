@@ -1,0 +1,8 @@
+.env*
+bin/
+pingdeck
+pingdeck.exe
+*.test
+*.test.exe
+coverage.out
+*.log
