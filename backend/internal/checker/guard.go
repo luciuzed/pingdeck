@@ -56,6 +56,10 @@ func newClient() *http.Client {
 	dialer := &net.Dialer{Control: guard}
 	return &http.Client{
 		Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			// A redirect can itself be the expected response.
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{
 			DialContext:            dialer.DialContext,
 			IdleConnTimeout:        90 * time.Second,

@@ -68,8 +68,30 @@ func TestPostgres(t *testing.T) {
 	if points, err := db.Latency(ctx, m.ID, "24h"); err != nil || len(points) != 0 {
 		t.Fatal(points, err)
 	}
-	if err := db.Record(ctx, Check{MonitorID: m.ID, OK: true, LatencyMS: 10}); err != nil {
+	leader, err := db.TryLeader(ctx)
+	if err != nil || leader == nil {
+		t.Fatalf("acquire checker lock: %v", err)
+	}
+	other, err := db.TryLeader(ctx)
+	if err != nil || other != nil {
+		t.Fatalf("second session should wait: %v", err)
+	}
+	targets, err := leader.Targets(ctx)
+	if err != nil || len(targets) != 1 || targets[0].DueIn != 0 {
+		t.Fatalf("new monitor should be due immediately: %v, %v", targets, err)
+	}
+	if saved, err := leader.Record(ctx, Check{MonitorID: m.ID, OK: true, LatencyMS: 10}); err != nil || !saved {
 		t.Fatal(err)
+	}
+	leader.Close()
+	successor, err := db.TryLeader(ctx)
+	if err != nil || successor == nil {
+		t.Fatalf("take over checker lock: %v", err)
+	}
+	defer successor.Close()
+	targets, err = successor.Targets(ctx)
+	if err != nil || len(targets) != 1 || targets[0].DueIn <= 0 {
+		t.Fatalf("successor should wait for next interval: %v, %v", targets, err)
 	}
 	_, err = db.db.ExecContext(ctx, `INSERT INTO checks(monitor_id,checked_at,ok,latency_ms)
  VALUES ($1,now()-interval '2 days',false,50),($1,now()-interval '10 days',false,20),
@@ -87,12 +109,29 @@ func TestPostgres(t *testing.T) {
 			t.Fatal(span, points, err)
 		}
 	}
+	count, err := successor.Prune(ctx, 30)
+	if err != nil || count != 1 {
+		t.Fatalf("expected one expired check, removed %d: %v", count, err)
+	}
+	if *status().Uptime30d != 50 {
+		t.Fatal("cleanup changed recent uptime")
+	}
 	active := false
 	if _, err := db.Update(ctx, m.ID, nil, nil, &active); err != nil {
 		t.Fatal(err)
 	}
 	if status().State != "paused" {
 		t.Fatal("pause failed")
+	}
+	targets, err = successor.Targets(ctx)
+	if err != nil || len(targets) != 0 {
+		t.Fatalf("paused monitor still scheduled: %v, %v", targets, err)
+	}
+	if saved, err := successor.Record(ctx, Check{MonitorID: m.ID, OK: false}); err != nil || saved {
+		t.Fatal(err)
+	}
+	if *status().Uptime24h != 100 {
+		t.Fatal("saved a result after pause")
 	}
 	for range 24 {
 		add()

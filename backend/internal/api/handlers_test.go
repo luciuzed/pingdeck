@@ -6,7 +6,40 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"pingdeck/internal/metrics"
 )
+
+func TestMetrics(t *testing.T) {
+	h := New(nil, "secret", "abc", "now")
+	request(h, "GET", "/api/monitors/4521/latency?range=invalid", "", "")
+	metrics.Check(42, true, 100)
+	metrics.Check(42, false, 50)
+	defer metrics.Forget(42)
+
+	response := request(h, "GET", "/metrics", "", "")
+	body := response.Body.String()
+	for _, sample := range []string{
+		`pingdeck_checks_total{monitor="42",result="success"} 1`,
+		`pingdeck_checks_total{monitor="42",result="failure"} 1`,
+		`pingdeck_monitor_up{monitor="42"} 0`,
+		"pingdeck_check_duration_seconds_count",
+		`pingdeck_http_requests_total{code="400",route="GET /api/monitors/{id}/latency"}`,
+		"pingdeck_http_request_duration_seconds_count",
+		"go_goroutines",
+	} {
+		if !strings.Contains(body, sample) {
+			t.Errorf("missing metric %s", sample)
+		}
+	}
+	if strings.Contains(body, "/monitors/4521") {
+		t.Error("raw URL leaked into route labels")
+	}
+	metrics.Forget(42)
+	if strings.Contains(request(h, "GET", "/metrics", "", "").Body.String(), `monitor="42"`) {
+		t.Error("removed monitor is still exported")
+	}
+}
 
 func request(h http.Handler, method, path, body, auth string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))

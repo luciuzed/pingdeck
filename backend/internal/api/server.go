@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"pingdeck/internal/metrics"
 	"pingdeck/internal/store"
 )
 
@@ -17,6 +18,7 @@ type server struct{ db *store.Store }
 func New(db *store.Store, token, commit, buildTime string) http.Handler {
 	s := server{db}
 	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", metrics.Handler())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, 200, map[string]bool{"ok": true})
 	})
@@ -38,6 +40,7 @@ func New(db *store.Store, token, commit, buildTime string) http.Handler {
 	mux.HandleFunc("PATCH /api/monitors/{id}", admin(token, s.update))
 	mux.HandleFunc("DELETE /api/monitors/{id}", admin(token, s.delete))
 	for path, methods := range map[string]string{
+		"/metrics": "GET, HEAD",
 		"/healthz": "GET, HEAD", "/readyz": "GET, HEAD",
 		"/api/version": "GET, HEAD", "/api/status": "GET, HEAD",
 		"/api/monitors": "POST", "/api/monitors/{id}": "PATCH, DELETE",

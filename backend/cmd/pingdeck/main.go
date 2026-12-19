@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"pingdeck/internal/api"
+	"pingdeck/internal/checker"
 	"pingdeck/internal/config"
 	"pingdeck/internal/store"
 )
@@ -40,6 +42,33 @@ func run() error {
 		return err
 	}
 	defer db.Close()
+
+	if cfg.SeedDemo {
+		seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := db.SeedDemo(seedCtx)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+
+	listener, err := net.Listen("tcp", ":"+cfg.Port)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+
+	checkCtx, stopChecks := context.WithCancel(ctx)
+	checksDone := make(chan struct{})
+	go func() {
+		defer close(checksDone)
+		checker.Run(checkCtx, db, cfg.Port, cfg.RetentionDays)
+	}()
+	defer func() {
+		stopChecks()
+		<-checksDone
+	}()
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           api.New(db, cfg.AdminToken, commit, buildTime),
@@ -51,7 +80,7 @@ func run() error {
 	done := make(chan error, 1)
 	go func() {
 		slog.Info("starting API", "addr", srv.Addr)
-		done <- srv.ListenAndServe()
+		done <- srv.Serve(listener)
 	}()
 	select {
 	case err := <-done:

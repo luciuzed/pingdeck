@@ -14,10 +14,20 @@ type Check struct {
 	Error      string
 }
 
-func (s *Store) Record(ctx context.Context, c Check) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO checks(monitor_id,ok,status_code,latency_ms,error)
- VALUES($1,$2,$3,$4,nullif($5,''))`, c.MonitorID, c.OK, c.StatusCode, c.LatencyMS, c.Error)
-	return err
+func (l *Leader) Record(ctx context.Context, c Check) (bool, error) {
+	// A monitor may have been paused or deleted while the request was in flight.
+	const query = `
+		INSERT INTO checks (monitor_id, ok, status_code, latency_ms, error)
+		SELECT id, $2, $3, $4, nullif($5, '')
+		FROM monitors
+		WHERE id = $1 AND active`
+
+	result, err := l.conn.ExecContext(ctx, query, c.MonitorID, c.OK, c.StatusCode, c.LatencyMS, c.Error)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
 }
 
 type Day struct {

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"pingdeck/internal/metrics"
 )
 
 func admin(token string, next http.HandlerFunc) http.HandlerFunc {
@@ -51,7 +53,9 @@ func logRequests(next http.Handler) http.Handler {
 					fail(res, 500, "internal server error")
 				}
 			}
-			slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", res.status, "duration", time.Since(start))
+			elapsed := time.Since(start)
+			metrics.Request(r.Pattern, res.status, elapsed)
+			slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", res.status, "duration", elapsed)
 		}()
 		next.ServeHTTP(res, r)
 	})
