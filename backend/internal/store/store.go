@@ -26,7 +26,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	db.SetMaxIdleConns(3)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 	if err = migrate(ctx, db); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return &Store{db}, nil

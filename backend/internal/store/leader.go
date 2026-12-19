@@ -27,8 +27,7 @@ func (s *Store) TryLeader(ctx context.Context) (*Leader, error) {
 		return nil, err
 	}
 	if !acquired {
-		conn.Close()
-		return nil, nil
+		return nil, conn.Close()
 	}
 
 	return &Leader{conn: conn}, nil
@@ -40,8 +39,8 @@ func (l *Leader) Close() {
 
 // Conn.Close alone would return the locked session to the pool.
 func discard(conn *sql.Conn) {
-	conn.Raw(func(any) error { return driver.ErrBadConn })
-	conn.Close()
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
 }
 
 type Target struct {
@@ -69,7 +68,7 @@ func (l *Leader) Targets(ctx context.Context) ([]Target, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var targets []Target
 	for rows.Next() {

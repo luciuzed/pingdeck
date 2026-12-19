@@ -79,7 +79,7 @@ func (s *Store) Status(ctx context.Context) ([]Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	result := []Status{}
 	for rows.Next() {
 		var m Status
@@ -137,7 +137,7 @@ func (s *Store) Latency(ctx context.Context, id int64, span string) ([]Point, er
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var points []Point
 	for rows.Next() {
 		var at *time.Time

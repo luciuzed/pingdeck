@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"testing"
@@ -34,7 +35,11 @@ func TestPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	before, err := db.Status(ctx)
 	if err != nil || len(before) != 0 {
 		t.Fatalf("expected empty test database: %v", err)
@@ -43,7 +48,9 @@ func TestPostgres(t *testing.T) {
 	var ids []int64
 	defer func() {
 		for _, id := range ids {
-			db.Delete(ctx, id)
+			if err := db.Delete(ctx, id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("delete test monitor %d: %v", id, err)
+			}
 		}
 	}()
 	add := func() Monitor {

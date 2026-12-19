@@ -46,7 +46,7 @@ func TestClientBlocksLoopback(t *testing.T) {
 	defer client.CloseIdleConnections()
 	resp, err := client.Get("http://127.0.0.1:8080")
 	if resp != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	if !errors.Is(err, errBlocked) {
 		t.Fatalf("expected blocked connection, got %v", err)

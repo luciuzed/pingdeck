@@ -41,7 +41,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			slog.Error("closing database", "error", err)
+		}
+	}()
 
 	if cfg.SeedDemo {
 		seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -56,7 +60,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
 
 	checkCtx, stopChecks := context.WithCancel(ctx)
 	checksDone := make(chan struct{})

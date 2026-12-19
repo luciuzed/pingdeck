@@ -11,7 +11,7 @@ func (s *Store) SeedDemo(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	// Remember the first run even if the owner deletes every demo later.
 	var claimed bool

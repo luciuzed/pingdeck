@@ -32,7 +32,7 @@ func (s *Store) Create(ctx context.Context, m Monitor) (Monitor, error) {
 	if err != nil {
 		return Monitor{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Serialize inserts across replicas so two requests can't take the last slot.
 	if _, err = tx.ExecContext(ctx, "LOCK TABLE monitors IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 		return Monitor{}, err

@@ -222,10 +222,11 @@ func probe(ctx context.Context, client *http.Client, target store.Target) store.
 		result.Error = err.Error()
 		return result
 	}
-	defer resp.Body.Close()
 
 	// Small responses can reuse the connection without downloading a whole page.
-	io.CopyN(io.Discard, resp.Body, 4096)
+	_, _ = io.CopyN(io.Discard, resp.Body, 4096)
+	_ = resp.Body.Close()
+
 	status := resp.StatusCode
 	result.StatusCode = &status
 	result.OK = status == target.Expected
