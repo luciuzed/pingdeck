@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"pingdeck/internal/api"
-
+	"pingdeck/internal/checker"
 	"pingdeck/internal/config"
 	"pingdeck/internal/store"
 )
@@ -32,15 +32,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
+
+	options := &slog.HandlerOptions{Level: cfg.LogLevel}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, options)))
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	db, err := store.Open(startup, cfg.DatabaseURL)
 	cancel()
 	if err != nil {
 		return err
 	}
+
 	defer func() {
 		if err := db.Close(); err != nil {
 			slog.Error("closing database", "error", err)
@@ -52,9 +57,24 @@ func run() error {
 		return err
 	}
 
+	checkCtx, stopChecks := context.WithCancel(ctx)
+	checksDone := make(chan struct{})
+	go func() {
+		defer close(checksDone)
+		checker.Run(checkCtx, db, cfg.Port, cfg.RetentionDays)
+	}()
+	defer func() {
+		stopChecks()
+		<-checksDone
+	}()
+
+	return serve(ctx, listener, api.New(db, cfg.AdminToken, commit, buildTime))
+}
+
+func serve(ctx context.Context, listener net.Listener, handler http.Handler) error {
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           api.New(db, cfg.AdminToken, commit, buildTime),
+		Addr:              listener.Addr().String(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

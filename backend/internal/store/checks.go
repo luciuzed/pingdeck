@@ -6,6 +6,30 @@ import (
 	"time"
 )
 
+type Check struct {
+	MonitorID  int64
+	OK         bool
+	StatusCode *int
+	LatencyMS  int
+	Error      string
+}
+
+func (l *Leader) Record(ctx context.Context, c Check) (bool, error) {
+	// A monitor may have been paused or deleted while the request was in flight.
+	const query = `
+		INSERT INTO checks (monitor_id, ok, status_code, latency_ms, error)
+		SELECT id, $2, $3, $4, nullif($5, '')
+		FROM monitors
+		WHERE id = $1 AND active`
+
+	result, err := l.conn.ExecContext(ctx, query, c.MonitorID, c.OK, c.StatusCode, c.LatencyMS, c.Error)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
+}
+
 const historyDays = 30
 
 type Day struct {
