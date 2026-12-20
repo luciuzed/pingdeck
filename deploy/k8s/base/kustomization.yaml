@@ -5,6 +5,7 @@ namespace: pingdeck
 resources:
   - namespace.yaml
   - api.yaml
+  - monitoring.yaml
   - web.yaml
   - postgres.yaml
   - ingress.yaml

@@ -5,11 +5,13 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   publish:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     env:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
     strategy:
@@ -58,3 +60,55 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: docker push "$IMAGE"
+
+  bump-manifests:
+    needs: publish
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Update production images together
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=deploy/k8s/overlays/prod/kustomization.yaml
+          updated="$RUNNER_TEMP/production.yaml"
+          cp "$file" "$updated"
+          tag=sha-${GITHUB_SHA:0:7}
+          for name in pingdeck-api pingdeck-web; do
+            image=".images[] | select(.name == \"$name\")"
+            yq -e "[$image] | length == 1" "$file" >/dev/null
+            # Use the YAML line number to preserve comments and whitespace.
+            line=$(yq -e "$image | .newTag | line" "$file")
+            sed -i -E "${line}s/^( *newTag: +)[^ #]+/\1$tag/" "$updated"
+            test "$(yq "$image | .newTag" "$updated")" = "$tag"
+          done
+          if cmp -s "$file" "$updated"; then
+            echo "Both production images already use $tag"
+            exit 0
+          fi
+
+          # Reject the update if main moved while the images were building.
+          gh api graphql -f query='
+            mutation(
+              $repo: String!, $head: GitObjectID!, $message: String!,
+              $path: String!, $contents: Base64String!
+            ) {
+              createCommitOnBranch(input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: "main"}
+                expectedHeadOid: $head
+                message: {headline: $message}
+                fileChanges: {additions: [{path: $path, contents: $contents}]}
+              }) { commit { url } }
+            }' \
+            -f repo="$GITHUB_REPOSITORY" -f head="$GITHUB_SHA" \
+            -f message="chore(deploy): bump images to $tag [skip ci]" \
+            -f path="$file" -f contents="$(base64 -w0 "$updated")" \
+            --jq '.data.createCommitOnBranch.commit.url'

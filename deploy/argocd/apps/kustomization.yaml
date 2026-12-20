@@ -7,3 +7,6 @@ resources:
   - cluster-issuers.yaml
   # Enable with the first pair of sealed credentials.
   # - pingdeck.yaml
+  # - prometheus.yaml
+  # Enable once the Grafana admin secret is sealed.
+  # - grafana.yaml

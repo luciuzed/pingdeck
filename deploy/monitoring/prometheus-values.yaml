@@ -1,0 +1,84 @@
+# The Pingdeck namespace grants the server read access to its pods.
+rbac:
+  create: false
+serviceAccounts:
+  server:
+    name: prometheus-server
+
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: false
+prometheus-pushgateway:
+  enabled: false
+
+prometheus-node-exporter:
+  enabled: true
+  hostNetwork: false
+  hostPID: false
+  hostRootFsMount:
+    enabled: false
+  extraArgs:
+    - --collector.disable-defaults
+    - --collector.meminfo
+  resources:
+    requests: {cpu: 10m, memory: 12Mi}
+    limits: {cpu: 100m, memory: 48Mi}
+
+configmapReload:
+  prometheus:
+    resources:
+      requests: {cpu: 5m, memory: 12Mi}
+      limits: {cpu: 50m, memory: 48Mi}
+
+server:
+  retention: 3d
+  retentionSize: 1GB
+  global:
+    scrape_interval: 60s
+    evaluation_interval: 60s
+  persistentVolume:
+    enabled: true
+    storageClass: local-path
+    size: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 400m, memory: 300Mi}
+
+scrapeConfigs:
+  kubernetes-api-servers: {enabled: false}
+  kubernetes-nodes: {enabled: false}
+  kubernetes-nodes-cadvisor: {enabled: false}
+  kubernetes-service-endpoints: {enabled: false}
+  kubernetes-service-endpoints-slow: {enabled: false}
+  kubernetes-services: {enabled: false}
+  kubernetes-pods: {enabled: false}
+  kubernetes-pods-slow: {enabled: false}
+  prometheus-pushgateway: {enabled: false}
+
+  node:
+    static_configs:
+      - targets: [prometheus-prometheus-node-exporter:9100]
+
+  pingdeck:
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [pingdeck]
+        selectors:
+          - role: pod
+            label: app=api
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_phase]
+        action: keep
+        regex: Running
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+        target_label: __metrics_path__
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_pod_container_port_number
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod

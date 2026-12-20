@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        target: [k8s/base, k8s/overlays/prod, argocd/apps]
+        target: [k8s/base, k8s/overlays/prod, argocd/apps, monitoring]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,10 +130,15 @@ jobs:
           }
           kubectl kustomize deploy/${{ matrix.target }} | validate
           if [[ "${{ matrix.target }}" == argocd/apps ]]; then
-            for file in deploy/argocd/{root,apps/pingdeck}.yaml \
+            for file in deploy/argocd/root.yaml \
+                        deploy/argocd/apps/{pingdeck,prometheus,grafana}.yaml \
                         deploy/cluster/{issuers,traefik}/*.yaml; do
               validate < "$file"
             done
+          fi
+          if [[ "${{ matrix.target }}" == monitoring ]]; then
+            jq -e '.uid == "pingdeck" and (.panels | length > 0)' \
+              deploy/monitoring/dashboards/pingdeck.json
           fi
 
   images:
@@ -143,6 +148,6 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        needs.workflows.outputs.app == 'true')
     permissions:
-      contents: read
+      contents: write
       packages: write
     uses: ./.github/workflows/images.yml
