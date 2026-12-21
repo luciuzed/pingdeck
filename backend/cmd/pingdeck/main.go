@@ -52,6 +52,15 @@ func run() error {
 		}
 	}()
 
+	if cfg.SeedDemo {
+		seedCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := db.SeedDemo(seedCtx)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+
 	listener, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
 		return err
