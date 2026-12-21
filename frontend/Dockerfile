@@ -8,7 +8,7 @@ COPY src ./src
 ARG VITE_REPO_URL
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.30.9-alpine-slim
+FROM nginx/nginx-unprivileged:1.31.10-alpine-slim
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
