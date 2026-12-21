@@ -8,10 +8,10 @@ resources:
 images:
   - name: pingdeck-api
     newName: ghcr.io/luciuzed/pingdeck-api
-    newTag: sha-replace-me
+    newTag: sha-3ad580f
   - name: pingdeck-web
     newName: ghcr.io/luciuzed/pingdeck-web
-    newTag: sha-replace-me
+    newTag: sha-3ad580f
 
 patches:
   - target:
