@@ -126,6 +126,60 @@ func TestCheckerTakeoverRespectsLastCheck(t *testing.T) {
 	}
 }
 
+func TestMonitorHistoryAndRetention(t *testing.T) {
+	ctx := t.Context()
+	db := openTestStore(t)
+	before, err := db.Status(ctx)
+	if err != nil || len(before) != 0 {
+		t.Fatalf("expected empty test database: %v", err)
+	}
+	monitor := addTestMonitor(t, db)
+	if got := onlyStatus(t, db); got.State != "pending" || got.Uptime30d != nil || len(got.Days) != 30 {
+		t.Fatal(got)
+	}
+	if points, err := db.Latency(ctx, monitor.ID, "24h"); err != nil || len(points) != 0 {
+		t.Fatal(points, err)
+	}
+
+	_, err = db.db.ExecContext(ctx, `
+		INSERT INTO checks (monitor_id, checked_at, ok, latency_ms) VALUES
+			($1, now(), true, 10),
+			($1, now() - interval '2 days', false, 50),
+			($1, now() - interval '10 days', false, 20),
+			($1, now() - interval '11 days', true, 20),
+			($1, now() - interval '31 days', false, 100)`, monitor.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := onlyStatus(t, db)
+	if got.State != "up" {
+		t.Fatalf("latest check should be up, got %s", got.State)
+	}
+	assertValue(t, "day uptime", got.Uptime24h, 100)
+	assertValue(t, "week uptime", got.Uptime7d, 50)
+	assertValue(t, "month uptime", got.Uptime30d, 50)
+	assertValue(t, "average latency", got.AvgLatency, 10)
+	if got.Days[27].Checks != 1 || got.Days[28].Uptime != nil {
+		t.Fatal("unexpected daily checks")
+	}
+
+	for span, want := range map[string]int{"24h": 1, "7d": 2} {
+		points, err := db.Latency(ctx, monitor.ID, span)
+		if err != nil || len(points) != want || points[want-1].Latency != 10 {
+			t.Fatal(span, points, err)
+		}
+	}
+
+	leader := acquireLeader(t, db)
+	defer leader.Close()
+	count, err := leader.Prune(ctx, 30)
+	if err != nil || count != 1 {
+		t.Fatalf("expected one expired check, removed %d: %v", count, err)
+	}
+	assertValue(t, "uptime after pruning", onlyStatus(t, db).Uptime30d, 50)
+}
+
 func TestPauseRejectsInFlightResults(t *testing.T) {
 	ctx := t.Context()
 	db := openTestStore(t)
