@@ -1,0 +1,8 @@
+Pingdeck uses third-party software and assets.
+
+The API license texts and credits are in backend/NOTICE.txt.
+The dashboard license texts and credits are in frontend/public/NOTICE.txt.
+
+Inter and JetBrains Mono are distributed through Fontsource under the SIL Open Font License.
+Lucide includes icons derived from Feather. The GitHub and Cloudflare marks come from Simple Icons.
+The marks belong to their respective owners.
