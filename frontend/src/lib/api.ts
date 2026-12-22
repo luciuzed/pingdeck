@@ -69,4 +69,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 export const api = {
   status: () => request<Status>('/status'),
   latency: (id: number, range: Range) => request<Point[]>(`/monitors/${id}/latency?range=${range}`),
+  verify: (token: string) => request<void>('/admin/session', { token }),
+  add: (token: string, monitor: NewMonitor) => request<Monitor>('/monitors', { method: 'POST', token, body: monitor }),
+  setActive: (token: string, id: number, active: boolean) =>
+    request<Monitor>(`/monitors/${id}`, { method: 'PATCH', token, body: { active } }),
+  remove: (token: string, id: number) => request<void>(`/monitors/${id}`, { method: 'DELETE', token }),
 }

@@ -1,15 +1,19 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, CircleAlert, RefreshCw } from 'lucide-react'
+import { Activity, CircleAlert, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import github from 'simple-icons/icons/github.svg'
 import { api, type Monitor } from './lib/api'
 import StatusBanner from './components/StatusBanner'
 import MonitorCard from './components/MonitorCard'
+import ManageDialog from './components/ManageDialog'
 
 const repositoryUrl = import.meta.env.VITE_REPO_URL || 'https://github.com/luciuzed/pingdeck'
 
 export default function App() {
+  const [managing, setManaging] = useState(false)
   const status = useQuery({ queryKey: ['status'], queryFn: api.status })
   const { data, isFetching, isError } = status
+  const openManager = () => setManaging(true)
   const refresh = () => void status.refetch()
 
   return (
@@ -19,6 +23,9 @@ export default function App() {
           <a href="/" className="brand inline-flex items-center">
             <span className="brand-mark" />pingdeck
           </a>
+          <button className="button primary" onClick={openManager} disabled={!data}>
+            <SlidersHorizontal /> Manage
+          </button>
         </div>
       </header>
       <div className="wrap">
@@ -55,7 +62,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              <MonitorList monitors={data.monitors} />
+              <MonitorList monitors={data.monitors} onAdd={openManager} />
             </section>
           </>}
         </main>
@@ -65,17 +72,19 @@ export default function App() {
           </a>
         </footer>
       </div>
+      {managing && data && <ManageDialog monitors={data.monitors} onClose={() => setManaging(false)} />}
     </>
   )
 }
 
-function MonitorList({ monitors }: { monitors: Monitor[] }) {
+function MonitorList({ monitors, onAdd }: { monitors: Monitor[]; onAdd: () => void }) {
   if (monitors.length === 0) {
     return (
       <div className="card empty">
         <Activity />
         <h3>No monitors yet</h3>
         <p>Add a public URL to start tracking uptime and response times.</p>
+        <button className="button" onClick={onAdd}>Add a monitor</button>
       </div>
     )
   }
