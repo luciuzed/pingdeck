@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:19.0
+    env_file: .env.database
+    environment:
+      POSTGRES_USER: pingdeck
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/luciuzed/pingdeck-api:latest
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://pingdeck_app@db/pingdeck?sslmode=disable
+    depends_on: [db]
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/luciuzed/pingdeck-web:latest
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
