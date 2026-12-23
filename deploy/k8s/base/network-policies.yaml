@@ -54,7 +54,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [api]
+                values: [api, postgres-backup]
       ports: [{port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1

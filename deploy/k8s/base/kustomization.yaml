@@ -10,3 +10,4 @@ resources:
   - postgres.yaml
   - ingress.yaml
   - network-policies.yaml
+  - backup.yaml
