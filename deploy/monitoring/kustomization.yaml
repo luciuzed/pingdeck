@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+
+# Enable these lines with the Grafana application after sealing its password.
+# resources:
+#   - grafana-admin.sealed.yaml
+
+configMapGenerator:
+  - name: pingdeck-dashboard
+    files:
+      - dashboards/pingdeck.json
+    options:
+      disableNameSuffixHash: true
