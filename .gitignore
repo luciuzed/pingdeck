@@ -20,3 +20,4 @@ sealed-secrets-key*.yaml
 sealed-secrets-backup*.yaml
 !.env.database.example
 .local/
+*.dump

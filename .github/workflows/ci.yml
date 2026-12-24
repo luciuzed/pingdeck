@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: pingdeck_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go -C backend vet ./...
+      - run: go -C backend test ./...
+        env:
+          TEST_DATABASE_URL: postgres://pingdeck_test:test@localhost/pingdeck_test
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          working-directory: backend
+          version: v2.16.0
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: pip install ansible==15.1.0 ansible-lint==26.11.1 yamllint
+      - run: yamllint -d relaxed .github deploy infra/ansible
+      - name: Check the playbook
+        working-directory: infra/ansible
+        run: |
+          ansible-playbook -i inventory/hosts.example.ini site.yml --syntax-check
+          ansible-lint --offline site.yml roles
+      - uses: azure/setup-kubectl@v5
+      - name: Render Kubernetes resources
+        working-directory: deploy
+        run: |
+          mkdir rendered
+          kubectl kustomize k8s/base > rendered/base.yaml
+          kubectl kustomize k8s/overlays/prod > rendered/prod.yaml
+          kubectl kustomize argocd/apps > rendered/apps.yaml
+          kubectl kustomize monitoring > rendered/monitoring.yaml
+
+          cp argocd/root.yaml rendered/
+          cp cluster/issuers/*.yaml rendered/
+          cp cluster/traefik/*.yaml rendered/
+
+          # Validate these apps even when they are disabled.
+          cp argocd/apps/pingdeck.yaml rendered/
+          cp argocd/apps/prometheus.yaml rendered/
+          cp argocd/apps/grafana.yaml rendered/
+
+      - name: Check resource schemas
+        uses: docker://ghcr.io/yannh/kubeconform:v0.8.0
+        with:
+          args: >-
+            -strict
+            -summary
+            -schema-location default
+            -schema-location
+            https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
+            deploy/rendered
+
+      - name: Check the Grafana dashboard
+        working-directory: deploy/monitoring/dashboards
+        run: |
+          jq -e '.uid == "pingdeck"' pingdeck.json
+          jq -e '.panels | length > 0' pingdeck.json
