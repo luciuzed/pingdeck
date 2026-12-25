@@ -108,3 +108,32 @@ jobs:
         run: |
           jq -e '.uid == "pingdeck"' pingdeck.json
           jq -e '.panels | length > 0' pingdeck.json
+
+  changes:
+    name: Check for API or dashboard changes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.paths.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v4
+        id: paths
+        if: github.event_name == 'push'
+        with:
+          base: main
+          filters: |
+            app:
+              - 'backend/**'
+              - 'frontend/**'
+
+  images:
+    needs: [backend, frontend, infrastructure, changes]
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.app == 'true'
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/images.yml
