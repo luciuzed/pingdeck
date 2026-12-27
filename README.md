@@ -6,7 +6,7 @@
 <p align="center"><em>A self-hosted status page for tracking website uptime and response times.</em></p>
 
 <p align="center">
-  <a href="https://github.com/luciuzed/pingdeck/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/luciuzed/pingdeck/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI on main"></a>
+  <a href="https://github.com/luciuzed/pingdeck/actions/workflows/ci.yml"><img src="https://github.com/luciuzed/pingdeck/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/Install-Docker_Compose-386BED?style=flat-square&amp;logo=docker&amp;logoColor=white" alt="Install with Docker Compose"></a>
   <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Guide-Architecture-286B48?style=flat-square" alt="Architecture"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/Contribute-Local_setup-386BED?style=flat-square" alt="Contributing to Pingdeck"></a>
