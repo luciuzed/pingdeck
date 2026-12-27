@@ -8,10 +8,10 @@ resources:
 images:
   - name: pingdeck-api
     newName: ghcr.io/luciuzed/pingdeck-api
-    newTag: latest
+    newTag: build-1
   - name: pingdeck-web
     newName: ghcr.io/luciuzed/pingdeck-web
-    newTag: latest
+    newTag: build-1
 
 patches:
   - target:
