@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - run: pip install ansible==15.1.0 ansible-lint==26.11.1 yamllint
